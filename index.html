@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bias Emas dari Berita AS</title>
+<style>
+:root{--bg:#f3f5f7;--s:#fff;--ink:#14202b;--mute:#5d6b78;--line:#d6dde3;--up:#17794a;--upbg:#dff3e8;--dn:#b3322b;--dnbg:#f9e0de;--fl:#e8ecef}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1820;--s:#18232d;--ink:#e8eef3;--mute:#93a2af;--line:#2b3946;--up:#5fd49a;--upbg:#14342a;--dn:#ff8a82;--dnbg:#3d1a18;--fl:#25313c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 48px}h1{font:700 26px Georgia,serif;margin:6px 0}
+.mute{color:var(--mute);font-size:14px}.bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+button{font:inherit;border:1px solid var(--line);background:var(--s);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:focus-visible{outline:3px solid #a8780a;outline-offset:2px}
+.card{background:var(--s);border:1px solid var(--line);border-radius:10px;padding:16px}
+.res{padding:14px;border-radius:8px;background:var(--fl);margin:10px 0}.res.up{background:var(--upbg)}.res.dn{background:var(--dnbg)}
+.res b{display:block;font:700 20px Georgia,serif}.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute)}
+.p{padding:2px 9px;border-radius:999px;font-size:13px;background:var(--fl);white-space:nowrap}.p.up{background:var(--upbg);color:var(--up)}.p.dn{background:var(--dnbg);color:var(--dn)}
+h2{font:700 18px Georgia,serif;margin:18px 0 6px}li{margin:6px 0}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:10px 0}.box h3{font:700 15px system-ui;margin:0 0 4px}.box p,.box ul{margin:4px 0;font-size:14px}.warn{background:#fff3cd;color:#5c4400;border-radius:8px;padding:8px 12px;font-size:14px;margin:10px 0}@media(prefers-color-scheme:dark){.warn{background:#3a3000;color:#ffe08a}}
+</style>
+</head>
+<body>
+<main>
+<h1>Bias Emas dari Berita AS</h1>
+<div class="mute" id="upd">Memuat data...</div>
+<div class="bar" id="btns" role="group" aria-label="Pilih berita"></div>
+<div class="card" id="out"></div>
+<p class="mute">Penilaian otomatis dengan aturan sederhana (selisih Actual vs Forecast). Tebakan sebelum rilis hanya aturan momentum sederhana, belum terbukti, dan bukan sinyal trading. Konteks seperti DXY, yield, dan keputusan The Fed tidak ikut dihitung. Bukan nasihat keuangan.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const wib=s=>s?new Date(s).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' WIB':'-';
+const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+const pill=b=>el('span','p '+(b==='bullish'?'up':b==='bearish'?'dn':''),b);
+const INFO={
+nfp:{isi:'Jumlah pekerjaan baru di luar sektor pertanian AS dalam sebulan. Rilis bulanan, biasanya Jumat pertama, 19.30 WIB (20.30 saat jam musim panas AS).',
+ dukung:['Unemployment Rate: persentase penganggur. Lebih rendah dari perkiraan berarti pasar kerja kuat.','Average Hourly Earnings: kenaikan upah per jam. Naik cepat berarti tekanan inflasi.','Participation Rate: bagian penduduk yang bekerja atau mencari kerja.','Revisi bulan lalu: angka NFP bulan sebelumnya sering direvisi dan ikut menggerakkan pasar.','JOLTS: jumlah lowongan kerja, rilis bulanan dengan jeda satu bulan.'],
+ baca:'Di atas Forecast: pasar kerja kuat, The Fed punya alasan menahan bunga, dolar menguat, emas cenderung tertekan. Di bawah Forecast: kebalikannya.'},
+claims:{isi:'Jumlah orang yang baru mengajukan tunjangan pengangguran dalam seminggu. Rilis tiap Kamis, 19.30 WIB (20.30 saat jam musim panas AS).',
+ dukung:['Continuing Claims: orang yang masih menerima tunjangan.','Rata-rata 4 minggu: meredam angka mingguan yang berfluktuasi.'],
+ baca:'Klaim naik di atas Forecast berarti pasar kerja melemah, cenderung mendukung emas. Klaim di bawah Forecast kebalikannya.'},
+cpi:{isi:'Perubahan harga barang dan jasa yang dibeli konsumen AS. Rilis bulanan, sekitar pertengahan bulan.',
+ dukung:['Core CPI: tanpa makanan dan energi, lebih diperhatikan The Fed.','CPI tahunan (YoY): dipakai sebagai gambaran besar.','Komponen perumahan: penyumbang terbesar kenaikan harga.'],
+ baca:'Di atas Forecast: inflasi lebih panas, bunga sulit turun, dolar dan yield naik, emas cenderung tertekan. Di bawah Forecast: mendukung emas.'},
+ppi:{isi:'Perubahan harga di tingkat produsen. Sering dianggap petunjuk awal inflasi konsumen.',
+ dukung:['Core PPI: tanpa makanan dan energi.','Harga jasa: komponen yang paling berpengaruh.'],
+ baca:'Pengaruhnya ke emas lebih kecil dari CPI. Arah bacanya sama: di atas Forecast menekan emas, di bawah Forecast mendukung emas.'},
+pce:{isi:'Ukuran inflasi yang paling diperhatikan The Fed, berdasarkan belanja konsumen. Rilis bulanan, akhir bulan.',
+ dukung:['Core PCE: tanpa makanan dan energi, patokan target inflasi The Fed.','Personal Income dan Spending: daya beli dan belanja rumah tangga.'],
+ baca:'Di atas Forecast: inflasi sulit turun, emas cenderung tertekan. Di bawah Forecast: ruang pelonggaran bunga terbuka, mendukung emas.'},
+gdp:{isi:'Pertumbuhan ekonomi AS dibanding kuartal sebelumnya (disetahunkan). Dirilis tiga kali: Advance, Second, dan Third.',
+ dukung:['GDP Price Index: inflasi di dalam GDP.','Belanja konsumen: komponen terbesar GDP.'],
+ baca:'Di atas Forecast: ekonomi kuat, mendukung dolar dan yield, emas cenderung tertekan. Di bawah Forecast: memperkuat harapan pemangkasan bunga.'},
+retail:{isi:'Total penjualan toko dan bisnis ritel AS dalam sebulan. Rilis bulanan, sekitar pertengahan bulan.',
+ dukung:['Retail Sales tanpa otomotif (Control Group): lebih stabil.','Sentimen konsumen: gambaran kepercayaan belanja.'],
+ baca:'Di atas Forecast: konsumsi kuat, mendukung dolar, emas cenderung tertekan. Di bawah Forecast: kebalikannya.'}};
+let D=null;
+function box(title,parts){const b=el('div','box');b.append(el('h3','',title));parts.forEach(p=>b.append(p));return b}
+function score(){
+  document.querySelectorAll('#btns button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k==='_score')));
+  const o=$('#out');o.replaceChildren();const s=D.scoreboard||{};const n=(s.benar||0)+(s.salah||0);
+  const r=el('div','res');r.append(el('b','',n?'Benar '+s.benar+' dari '+n+' tebakan ('+s.persen+'%)':'Papan skor masih kosong'));
+  r.append(el('span','','Netral (selisih kecil): '+(s.netral||0)+'. Tanpa tebakan: '+(s.tanpa||0)+'.'));o.append(r);
+  o.append(el('p','mute',n<10?'Terlalu sedikit untuk disimpulkan. Tebakan acak akan benar sekitar 50%, jadi tunggu minimal 20 sampai 30 tebakan. Kalau hasilnya tetap sekitar 50%, aturannya tidak berguna dan perlu diganti.':'Tebakan acak akan benar sekitar 50%. Angka di atas itu baru berarti kalau bertahan selama beberapa minggu.'));
+  if(!(s.log||[]).length)return;
+  o.append(el('h2','','Tebakan terakhir'));const w=el('div','wrap'),t=el('table'),h=el('tr');
+  ['Rilis','Berita','Forecast','Actual','Tebakan','Hasil'].forEach(x=>h.append(el('th','',x)));t.append(h);
+  s.log.forEach(p=>{const tr=el('tr');[p.date,p.event,p.forecast,p.actual,p.guess>0?'di atas Forecast':p.guess<0?'di bawah Forecast':'-',p.result].forEach(v=>tr.append(el('td','',String(v))));t.append(tr)});
+  w.append(t);o.append(w);
+}
+function show(k){
+  if(k==='_score')return score();
+  document.querySelectorAll('#btns button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));
+  const g=D.groups[k],o=$('#out'),I=INFO[k];o.replaceChildren();
+  o.append(el('div','mute','Rilis '+wib(g.released)+(g.next?'. Rilis berikutnya '+wib(g.next):'')));
+  if(g.rough)o.append(el('div','warn','Forecast belum tersedia untuk sebagian data, jadi Actual dibandingkan dengan Previous. Label "kuat" di bawah ini kasar dan jangan dianggap hasil sebenarnya.'));
+  const sc=g.verdict.score,r=el('div','res '+(sc>=20?'up':sc<=-20?'dn':''));
+  r.append(el('b','',cap(g.verdict.label)+' untuk emas'));
+  r.append(el('span','','Skor '+(sc>0?'+':'')+sc+' dari -100 sampai +100.'+(g.verdict.main?' Data utama: '+g.verdict.main+'.':'')+(g.verdict.support?' Pendukung: '+g.verdict.support+'.':'')));
+  o.append(r,el('h2','','Kenapa begitu?'));
+  const ul=el('ul');g.reasons.forEach(t=>ul.append(el('li','',t)));o.append(ul,el('h2','','Rincian data'));
+  const w=el('div','wrap'),t=el('table'),h=el('tr');
+  ['Data','Peran','Forecast','Previous','Actual','Bias emas'].forEach(x=>h.append(el('th','',x)));t.append(h);
+  g.rows.forEach(x=>{const tr=el('tr');
+    [x.event,x.role==='m'?'Utama':'Pendukung',x.forecast,x.previous,x.actual].forEach(v=>tr.append(el('td','',v)));
+    const td=el('td');td.append(pill(x.bias));tr.append(td);t.append(tr)});
+  w.append(t);o.append(w);
+  if(g.extra&&g.extra.length){const ux=el('ul');g.extra.forEach(x=>ux.append(el('li','',x.label+' ('+x.period+'): '+x.value+(x.prev?', sebelumnya '+x.prev:''))));
+    o.append(box('Info tambahan dari FRED (hanya ditampilkan, tidak ikut skor)',[ux]))}
+  o.append(el('h2','','Rilis berikutnya dan tebakan'));
+  (g.upcoming||[]).forEach(u=>{const b=el('div','box');
+    b.append(el('h3','',u.event+', '+wib(u.date)));
+    b.append(el('p','','Forecast: '+(u.forecast||'belum tersedia')+'. Previous: '+u.previous+'.'));
+    if(u.lean){const p=el('p','');p.append('Tebakan: ',pill(u.lean),' keyakinan rendah. '+u.why+'.');b.append(p);
+      const s=u.scen,l=el('ul');
+      l.append(el('li','','Kalau Actual di atas '+s.hi+': bias '+s.above.bias+'. '+cap(s.above.why)+'.'));
+      l.append(el('li','','Kalau Actual di bawah '+s.lo+': bias '+s.below.bias+'. '+cap(s.below.why)+'.'));
+      l.append(el('li','','Kalau di antara '+s.lo+' dan '+s.hi+': reaksi biasanya terbatas.'));b.append(l)}
+    else b.append(el('p','mute','Tebakan dibuat setelah Forecast tersedia (otomatis dari feed kalender atau isi forecast.json).'));
+    o.append(b)});
+  if(!(g.upcoming||[]).length)o.append(el('p','mute','Jadwal rilis berikutnya belum tersedia.'));
+  if(I){const l=el('ul');I.dukung.forEach(t=>l.append(el('li','',t)));
+    o.append(box('Isinya',[el('p','',I.isi)]),box('Data pendukung',[l]),box('Cara membaca ke emas',[el('p','',I.baca)]))}
+}
+fetch('data.json?'+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  D=d;$('#upd').textContent='Diperbarui '+wib(d.updated)+'. Sumber: '+d.source+'.';
+  const ks=Object.keys(d.groups).sort((a,b)=>d.groups[b].released.localeCompare(d.groups[a].released));
+  ks.forEach(k=>{const b=el('button','',d.groups[k].name);b.dataset.k=k;b.setAttribute('aria-pressed','false');b.onclick=()=>show(k);$('#btns').append(b)});
+  const sb=el('button','','Papan skor');sb.dataset.k='_score';sb.setAttribute('aria-pressed','false');sb.onclick=()=>show('_score');$('#btns').append(sb);
+  if(ks.length)show(ks[0]);
+}).catch(()=>{$('#upd').textContent='Data belum tersedia. Jalankan workflow sekali, atau buka lewat GitHub Pages (bukan langsung dari file).'});
+</script>
+</body>
+</html>
